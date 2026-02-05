@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>EcoQuest: Sustainable Hero</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background: #064e3b; font-family: 'Inter', sans-serif; touch-action: none; }
+        #game-container { position: relative; width: 100vw; height: 100vh; }
+        canvas { display: block; background: #ecfdf5; }
+        
+        .hud { position: absolute; top: 20px; left: 20px; pointer-events: none; z-index: 100; }
+        .glass { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.4); border-radius: 1rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); }
+        
+        #dialog {
+            position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
+            width: 90%; max-width: 500px; display: none; z-index: 200;
+        }
+
+        #work-progress {
+            position: absolute; top: 60%; left: 50%; transform: translate(-50%, -50%);
+            width: 200px; display: none; z-index: 150; text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="hud space-y-4">
+        <div class="glass p-4">
+            <div class="flex items-center gap-3">
+                <div class="p-2 bg-green-100 rounded-lg">🌱</div>
+                <div>
+                    <div class="text-xs font-bold text-green-800 uppercase tracking-wider">Eco Score</div>
+                    <div id="score-text" class="text-3xl font-black text-green-600">0</div>
+                </div>
+            </div>
+            <div class="mt-3 w-48 bg-green-200 rounded-full h-2 overflow-hidden">
+                <div id="score-bar" class="bg-green-500 h-full transition-all duration-700" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <div id="quest-card" class="glass p-3 w-64 hidden border-l-4 border-blue-500">
+            <div class="text-xs font-bold text-blue-800 mb-1">CURRENT TASK</div>
+            <div id="quest-label" class="text-sm text-gray-700 font-medium"></div>
+            <div id="quest-hint" class="text-[10px] text-blue-500 font-bold mt-1">Stand on the target area to work!</div>
+        </div>
+    </div>
+
+    <div id="work-progress" class="glass p-3">
+        <div class="text-xs font-bold text-blue-600 mb-2 uppercase">Installing...</div>
+        <div class="w-full bg-gray-200 rounded-full h-4 overflow-hidden">
+            <div id="work-bar" class="bg-blue-500 h-full w-0"></div>
+        </div>
+    </div>
+
+    <div id="dialog" class="glass p-6 border-b-8 border-blue-500">
+        <div class="flex gap-4">
+            <div class="text-4xl">🧑‍🌾</div>
+            <div class="flex-1">
+                <div id="npc-name" class="font-bold text-gray-400 text-xs mb-1">CITIZEN</div>
+                <div id="dialog-text" class="text-gray-800 font-medium italic"></div>
+                <button id="accept-btn" class="mt-4 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition-colors pointer-events-auto">
+                    I'm on it!
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const WORLD_SIZE = 3000;
+let score = 0;
+let activeQuest = null;
+let workProgress = 0;
+
+const player = {
+    x: 1500, y: 1500,
+    w: 36, h: 36,
+    speed: 7
+};
+
+const houses = [];
+const trees = [];
+const npcs = [];
+const completedDecor = [];
+const keys = {};
+
+window.onkeydown = (e) => keys[e.code] = true;
+window.onkeyup = (e) => keys[e.code] = false;
+
+function init() {
+    resize();
+    
+    // Grid-ish house placement to ensure paths
+    for(let i=0; i<15; i++) {
+        houses.push({
+            id: 'house_' + i,
+            x: Math.random() * (WORLD_SIZE - 400) + 200,
+            y: Math.random() * (WORLD_SIZE - 400) + 200,
+            w: 140, h: 110,
+            hasSolar: false,
+            color: `hsl(${20 + Math.random()*20}, 40%, 70%)`
+        });
+    }
+
+    for(let i=0; i<100; i++) {
+        trees.push({ x: Math.random()*WORLD_SIZE, y: Math.random()*WORLD_SIZE, size: 25 + Math.random()*25 });
+    }
+
+    const types = ['tree', 'solar', 'food'];
+    for(let i=0; i<9; i++) {
+        npcs.push({
+            id: 'npc_' + i,
+            x: Math.random()*(WORLD_SIZE-400)+200,
+            y: Math.random()*(WORLD_SIZE-400)+200,
+            type: types[i % types.length],
+            isComplete: false,
+            name: ['Sam', 'Riley', 'Quinn', 'Skyler', 'Casey', 'Charlie'][i % 6]
+        });
+    }
+
+    requestAnimationFrame(gameLoop);
+}
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+
+function gameLoop() {
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+function update() {
+    let dx = 0, dy = 0;
+    if(keys['ArrowUp'] || keys['KeyW']) dy -= player.speed;
+    if(keys['ArrowDown'] || keys['KeyS']) dy += player.speed;
+    if(keys['ArrowLeft'] || keys['KeyA']) dx -= player.speed;
+    if(keys['ArrowRight'] || keys['KeyD']) dx += player.speed;
+
+    const nextX = player.x + dx;
+    const nextY = player.y + dy;
+    
+    // COLLISION LOGIC
+    let canMove = true;
+    houses.forEach(h => {
+        // Only block if it's NOT the target house of an ongoing solar quest
+        const isTargetHouse = (activeQuest && activeQuest.type === 'solar' && activeQuest.houseId === h.id);
+        if(!isTargetHouse) {
+            if(nextX < h.x + h.w && nextX + player.w > h.x && nextY < h.y + h.h && nextY + player.h > h.y) {
+                canMove = false;
+            }
+        }
+    });
+
+    if(canMove) {
+        player.x = Math.max(0, Math.min(WORLD_SIZE, nextX));
+        player.y = Math.max(0, Math.min(WORLD_SIZE, nextY));
+    }
+
+    // NPC Interaction
+    npcs.forEach(n => {
+        if(!n.isComplete && !activeQuest && Math.hypot(player.x-n.x, player.y-n.y) < 60) {
+            triggerDialog(n);
+        }
+    });
+
+    // Quest Working Logic
+    if(activeQuest) {
+        const dist = Math.hypot(player.x - activeQuest.tx, player.y - activeQuest.ty);
+        const progressEl = document.getElementById('work-progress');
+        
+        // If close enough to target, "work"
+        if(dist < 70) {
+            progressEl.style.display = 'block';
+            workProgress += 1;
+            document.getElementById('work-bar').style.width = workProgress + '%';
+            if(workProgress >= 100) completeQuest();
+        } else {
+            progressEl.style.display = 'none';
+            if(workProgress > 0) workProgress -= 0.5; // Reset slowly if you walk away
+        }
+    }
+}
+
+function triggerDialog(npc) {
+    if(document.getElementById('dialog').style.display === 'block') return;
+    const d = document.getElementById('dialog');
+    const t = document.getElementById('dialog-text');
+    document.getElementById('npc-name').innerText = npc.name.toUpperCase();
+    
+    const lines = {
+        tree: "The meadow is looking a bit empty. Could you plant a sapling at the marked spot?",
+        solar: "I'm trying to help my neighbor go green! Can you install solar panels on that house nearby?",
+        food: "The community kitchen is low on supplies. Please deliver this basket to the town square!"
+    };
+
+    t.innerText = lines[npc.type];
+    d.style.display = 'block';
+    document.getElementById('accept-btn').onclick = () => {
+        d.style.display = 'none';
+        startQuest(npc);
+    };
+}
+
+function startQuest(npc) {
+    workProgress = 0;
+    let tx, ty, hId = null;
+
+    if(npc.type === 'solar') {
+        const targets = houses.filter(h => !h.hasSolar);
+        const target = targets[Math.floor(Math.random()*targets.length)] || houses[0];
+        tx = target.x + target.w/2;
+        ty = target.y + target.h/2;
+        hId = target.id;
+    } else {
+        tx = Math.random()*(WORLD_SIZE-600)+300;
+        ty = Math.random()*(WORLD_SIZE-600)+300;
+    }
+
+    activeQuest = { type: npc.type, tx, ty, npcId: npc.id, houseId: hId };
+    document.getElementById('quest-card').style.display = 'block';
+    document.getElementById('quest-label').innerText = npc.type.toUpperCase() + " MISSION";
+}
+
+function completeQuest() {
+    const npc = npcs.find(n => n.id === activeQuest.npcId);
+    if (npc) npc.isComplete = true;
+    score += 150;
+    
+    if(activeQuest.type === 'solar') {
+        const h = houses.find(house => house.id === activeQuest.houseId);
+        if(h) {
+            h.hasSolar = true;
+            // EJECT PLAYER FROM HOUSE TO PREVENT STUCK STATE
+            // Find nearest edge to push player out
+            const distToLeft = Math.abs(player.x - h.x);
+            const distToRight = Math.abs(player.x - (h.x + h.w));
+            const distToTop = Math.abs(player.y - h.y);
+            const distToBottom = Math.abs(player.y - (h.y + h.h));
+            
+            const minDist = Math.min(distToLeft, distToRight, distToTop, distToBottom);
+            
+            if (minDist === distToLeft) player.x = h.x - player.w - 5;
+            else if (minDist === distToRight) player.x = h.x + h.w + 5;
+            else if (minDist === distToTop) player.y = h.y - player.h - 5;
+            else if (minDist === distToBottom) player.y = h.y + h.h + 5;
+        }
+    } else {
+        completedDecor.push({ x: activeQuest.tx, y: activeQuest.ty, type: activeQuest.type });
+    }
+
+    activeQuest = null;
+    workProgress = 0;
+    document.getElementById('work-progress').style.display = 'none';
+    document.getElementById('quest-card').style.display = 'none';
+    updateHUD();
+}
+
+function updateHUD() {
+    document.getElementById('score-text').innerText = score;
+    document.getElementById('score-bar').style.width = Math.min(score/12, 100) + '%';
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const camX = player.x - canvas.width/2;
+    const camY = player.y - canvas.height/2;
+
+    ctx.save();
+    ctx.translate(-camX, -camY);
+
+    // World Floor
+    ctx.fillStyle = '#ecfdf5';
+    ctx.fillRect(0,0, WORLD_SIZE, WORLD_SIZE);
+
+    // Trees
+    trees.forEach(t => drawTree(t.x, t.y, t.size, '#059669'));
+
+    // Houses
+    houses.forEach(h => {
+        // Shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.05)';
+        ctx.fillRect(h.x+10, h.y+10, h.w, h.h);
+        // Base
+        ctx.fillStyle = h.color;
+        ctx.fillRect(h.x, h.y, h.w, h.h);
+        // Door & Window
+        ctx.fillStyle = 'rgba(0,0,0,0.2)';
+        ctx.fillRect(h.x + h.w/2 - 15, h.y + h.h - 40, 30, 40); // Door
+        ctx.fillRect(h.x + 20, h.y + 20, 25, 25); // Window
+        // Roof
+        ctx.fillStyle = '#451a03';
+        ctx.beginPath();
+        ctx.moveTo(h.x - 15, h.y + 5);
+        ctx.lineTo(h.x + h.w/2, h.y - 50);
+        ctx.lineTo(h.x + h.w + 15, h.y + 5);
+        ctx.fill();
+
+        if(h.hasSolar) {
+            ctx.fillStyle = '#1e40af';
+            for(let i=0; i<3; i++) {
+                ctx.fillRect(h.x + 30 + (i*35), h.y - 20, 25, 25);
+                ctx.strokeStyle = '#60a5fa';
+                ctx.strokeRect(h.x + 30 + (i*35), h.y - 20, 25, 25);
+            }
+        }
+    });
+
+    // Completed Tasks (Decor)
+    completedDecor.forEach(d => {
+        if(d.type === 'tree') drawTree(d.x, d.y, 70, '#14532d');
+        if(d.type === 'food') {
+            ctx.font = '30px Arial';
+            ctx.fillText('🧺', d.x-15, d.y+10);
+        }
+    });
+
+    // NPCs
+    npcs.forEach(n => {
+        if(n.isComplete) return;
+        ctx.fillStyle = '#7c3aed';
+        ctx.beginPath(); ctx.arc(n.x, n.y, 20, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#facc15';
+        ctx.font = 'bold 24px Arial';
+        ctx.fillText('!', n.x - 5, n.y - 30);
+    });
+
+    // Quest Marker
+    if(activeQuest) {
+        const pulse = Math.sin(Date.now()/200)*10;
+        ctx.strokeStyle = '#3b82f6';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([10, 5]);
+        ctx.beginPath();
+        ctx.arc(activeQuest.tx, activeQuest.ty, 50 + pulse, 0, Math.PI*2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Pointer
+        const angle = Math.atan2(activeQuest.ty - player.y, activeQuest.tx - player.x);
+        ctx.save();
+        ctx.translate(player.x + Math.cos(angle)*70, player.y + Math.sin(angle)*70);
+        ctx.rotate(angle);
+        ctx.fillStyle = '#3b82f6';
+        ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(-10, -10); ctx.lineTo(-10, 10); ctx.fill();
+        ctx.restore();
+    }
+
+    // Player
+    ctx.fillStyle = '#1d4ed8';
+    ctx.beginPath();
+    ctx.roundRect(player.x - 18, player.y - 18, 36, 36, 8);
+    ctx.fill();
+    // Cape
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.moveTo(player.x-15, player.y);
+    ctx.lineTo(player.x-40 - Math.sin(Date.now()/100)*10, player.y+15);
+    ctx.lineTo(player.x-10, player.y+10);
+    ctx.fill();
+
+    ctx.restore();
+}
+
+function drawTree(x, y, s, color) {
+    ctx.fillStyle = '#713f12';
+    ctx.fillRect(x-s/8, y, s/4, s/2);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x, y-s);
+    ctx.lineTo(x-s/2, y+s/4);
+    ctx.lineTo(x+s/2, y+s/4);
+    ctx.fill();
+}
+
+window.onresize = resize;
+window.onload = init;
+</script>
+</body>
+</html>
