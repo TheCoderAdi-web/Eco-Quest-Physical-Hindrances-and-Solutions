@@ -45,6 +45,9 @@
             <div class="text-xs font-bold text-blue-800 mb-1">CURRENT TASK</div>
             <div id="quest-label" class="text-sm text-gray-700 font-medium"></div>
             <div id="quest-hint" class="text-[10px] text-blue-500 font-bold mt-1">Stand on the target area to work!</div>
+            <button id="abandon-btn" class="mt-3 w-full bg-red-500 hover:bg-red-600 text-white font-bold py-1 px-3 text-xs rounded transition-colors">
+                Abandon Quest
+            </button>
         </div>
     </div>
 
@@ -168,8 +171,6 @@ function initLevel(level) {
     completedDecor.length = 0;
     activeQuest = null;
     workProgress = 0;
-    player.x = 1500;
-    player.y = 1500;
     
     // Grid-ish house placement to ensure paths
     for(let i=0; i<15; i++) {
@@ -183,18 +184,38 @@ function initLevel(level) {
         });
     }
 
+    // Find a safe spawn position outside all houses
+    let spawnFound = false;
+    let attempts = 0;
+    while(!spawnFound && attempts < 50) {
+        player.x = Math.random() * (WORLD_SIZE - 200) + 100;
+        player.y = Math.random() * (WORLD_SIZE - 200) + 100;
+        spawnFound = true;
+        for(let h of houses) {
+            if(player.x > h.x && player.x < h.x + h.w && player.y > h.y && player.y < h.y + h.h) {
+                spawnFound = false;
+                break;
+            }
+        }
+        attempts++;
+    }
+    if(!spawnFound) {
+        player.x = 1500;
+        player.y = 1500;
+    }
+
     for(let i=0; i<100; i++) {
-        trees.push({ x: Math.random()*WORLD_SIZE, y: Math.random()*WORLD_SIZE, size: 25 + Math.random()*25 });
+        trees.push({ x: Math.random()*WORLD_SIZE, y: Math.random()*WORLD_SIZE, size: 60 + Math.random()*50 });
     }
 
     // Get quest types for current level
     const questTypesByLevel = {
-        1: ['solar', 'tree', 'tree'],
-        2: ['clear', 'rebuild', 'deliver'],
-        3: ['garden', 'transport', 'housing'],
-        4: ['health', 'fitness', 'medicine'],
-        5: ['wind', 'lighting', 'insulation'],
-        6: ['water', 'airpurify', 'lightpollution']
+        1: ['solar', 'greenroof', 'rainwater', 'tree', 'insulation', 'windows', 'ecobuild', 'passive', 'biomaterials'],
+        2: ['rubble', 'shelter', 'water', 'memorial', 'hospital', 'blankets', 'sanitation', 'kitchen', 'school'],
+        3: ['garden', 'transit', 'housing', 'farm', 'aquifer', 'waste', 'clinic', 'market', 'school'],
+        4: ['clinic', 'fitness', 'medicine', 'water', 'nutrition', 'counseling', 'vaccine', 'maternity', 'dental'],
+        5: ['wind', 'solar', 'lighting', 'insulation', 'smartmeter', 'transport', 'heating', 'efficiency', 'battery'],
+        6: ['water', 'airpurify', 'lightpollution', 'recycle', 'soil', 'noise', 'wetland', 'beehive', 'compost']
     };
 
     const questTypes = questTypesByLevel[level] || ['tree', 'solar', 'food'];
@@ -287,34 +308,70 @@ function triggerDialog(npc) {
     
     const dialogByLevel = {
         1: {
-            solar: "I'm trying to help my neighbor go green! Can you install solar panels on that house?",
-            tree: "The meadow is looking bare. Could you plant a sapling?",
-            'food': "We need fresh vegetables for community kitchens!"
+            solar: "Install solar panels to power our homes with clean energy!",
+            greenroof: "Add green roofs to reduce heat and improve insulation!",
+            rainwater: "Set up rainwater harvesting systems to conserve water!",
+            tree: "Plant trees for natural cooling and shade!",
+            insulation: "Upgrade building insulation to reduce energy loss!",
+            windows: "Install thermal windows to maximize energy efficiency!",
+            ecobuild: "Help construct buildings with eco-friendly materials!",
+            passive: "Design passive heating systems for winter warmth!",
+            biomaterials: "Source and use sustainable bio-based building materials!"
         },
         2: {
-            clear: "There's debris from the conflict. Can you help clear this area?",
-            rebuild: "Help us rebuild our community center for everyone!",
-            deliver: "Please deliver these supplies to those in need."
+            rubble: "Help clear debris from destroyed areas so rebuilding can begin.",
+            shelter: "We need to build safe shelters for displaced families.",
+            water: "Establish clean water supply systems for the community.",
+            memorial: "Create memorial gardens to honor those affected.",
+            hospital: "Help rebuild the hospital so people can receive care.",
+            blankets: "Distribute blankets and emergency supplies to those in need.",
+            sanitation: "Build sanitation facilities to prevent disease.",
+            kitchen: "Set up community kitchens to provide meals.",
+            school: "Help rebuild schools so children can continue learning."
         },
         3: {
-            garden: "We need community gardens to feed everyone here.",
-            transport: "Help us establish public transportation routes.",
-            housing: "Build affordable housing for displaced families!"
+            garden: "Build community gardens to grow food for everyone!",
+            transit: "Expand public transportation routes across the city!",
+            housing: "Create affordable housing for growing communities!",
+            farm: "Establish vertical farms to maximize food production!",
+            aquifer: "Build water storage systems for the population!",
+            waste: "Create waste management and recycling centers!",
+            clinic: "Establish health clinics in underserved areas!",
+            market: "Set up community markets for food distribution!",
+            school: "Build schools to serve the expanding population!"
         },
         4: {
-            health: "We're establishing health centers. Can you help set one up?",
-            fitness: "Let's create a fitness park for the community!",
-            medicine: "Help us plant medicinal herbs for healing."
+            clinic: "Establish health clinics to provide preventative care!",
+            fitness: "Create fitness parks for healthy communities!",
+            medicine: "Plant medicinal herb gardens for natural healing!",
+            water: "Provide clean water to reduce waterborne diseases!",
+            nutrition: "Set up nutrition programs for disease prevention!",
+            counseling: "Establish counseling centers for mental health support!",
+            vaccine: "Help distribute vaccines to prevent cancer-causing infections!",
+            maternity: "Build maternity clinics for women's health!",
+            dental: "Set up dental clinics for oral cancer prevention!"
         },
         5: {
-            wind: "Install a wind turbine to generate clean electricity!",
-            lighting: "Replace street lights with efficient LED systems.",
-            insulation: "Help upgrade building insulation to save energy."
+            wind: "Install wind turbines to generate clean electricity!",
+            solar: "Add solar panels for renewable energy generation!",
+            lighting: "Upgrade to LED lighting to reduce electricity use!",
+            insulation: "Improve building insulation to cut heating costs!",
+            smartmeter: "Install smart meters to monitor energy consumption!",
+            transport: "Promote public transportation to reduce fuel usage!",
+            heating: "Switch to efficient heating systems!",
+            efficiency: "Upgrade appliances to energy-efficient models!",
+            battery: "Install battery storage for renewable energy!"
         },
         6: {
-            water: "Build water treatment facilities to purify our water.",
-            airpurify: "Plant trees that purify our air naturally!",
-            lightpollution: "Help us reduce light pollution in the night sky."
+            water: "Build water treatment plants to purify drinking water!",
+            airpurify: "Plant air-purifying trees to reduce air pollution!",
+            lightpollution: "Install motion sensors to reduce light pollution!",
+            recycle: "Establish recycling centers to reduce soil pollution!",
+            soil: "Clean contaminated soil from industrial areas!",
+            noise: "Build noise barriers to protect communities!",
+            wetland: "Restore wetlands to filter water naturally!",
+            beehive: "Create bee habitats to promote pollination and health!",
+            compost: "Set up community composting to enrich soil!"
         }
     };
 
@@ -331,7 +388,10 @@ function startQuest(npc) {
     workProgress = 0;
     let tx, ty, hId = null;
 
-    if(npc.type === 'solar' || npc.type === 'wind' || npc.type === 'lighting' || npc.type === 'insulation') {
+    // Tasks that happen at houses
+    const houseTasks = ['solar', 'wind', 'lighting', 'insulation', 'greenroof', 'windows', 'ecobuild', 'passive', 'smartmeter', 'heating', 'efficiency'];
+    
+    if(houseTasks.includes(npc.type)) {
         const targets = houses.filter(h => !h.hasSolar);
         const target = targets[Math.floor(Math.random()*targets.length)] || houses[0];
         tx = target.x + target.w/2;
@@ -346,6 +406,18 @@ function startQuest(npc) {
     document.getElementById('quest-card').style.display = 'block';
     const questLabel = npc.type.charAt(0).toUpperCase() + npc.type.slice(1).toUpperCase();
     document.getElementById('quest-label').innerText = questLabel + " MISSION";
+    
+    // Setup abandon button
+    document.getElementById('abandon-btn').onclick = () => {
+        abandonQuest();
+    };
+}
+
+function abandonQuest() {
+    activeQuest = null;
+    workProgress = 0;
+    document.getElementById('work-progress').style.display = 'none';
+    document.getElementById('quest-card').style.display = 'none';
 }
 
 function completeQuest() {
@@ -353,7 +425,10 @@ function completeQuest() {
     if (npc) npc.isComplete = true;
     score += 150;
     
-    if(activeQuest.type === 'solar' || activeQuest.type === 'wind' || activeQuest.type === 'lighting' || activeQuest.type === 'insulation') {
+    // Tasks that happen at houses
+    const houseTasks = ['solar', 'wind', 'lighting', 'insulation', 'greenroof', 'windows', 'ecobuild', 'passive', 'smartmeter', 'heating', 'efficiency'];
+    
+    if(houseTasks.includes(activeQuest.type)) {
         const h = houses.find(house => house.id === activeQuest.houseId);
         if(h) {
             h.hasSolar = true;
@@ -380,15 +455,15 @@ function completeQuest() {
     document.getElementById('quest-card').style.display = 'none';
     updateHUD();
     
-    // Check if level is complete
-    const levelComplete = npcs.every(n => n.isComplete);
-    if(levelComplete) {
-        completedLevels.push(currentLevel);
+    // Check if eco-score bar is full (100%)
+    if(score >= 1200) {
         if(currentLevel < 6) {
             setTimeout(() => {
+                score = 0; // Reset score for next level
                 currentLevel++;
                 initLevel(currentLevel);
                 updateLevelInfo();
+                updateHUD();
             }, 1000);
         } else {
             // All levels complete!
@@ -402,14 +477,15 @@ function completeQuest() {
 function updateHUD() {
     document.getElementById('score-text').innerText = score;
     document.getElementById('score-bar').style.width = Math.min(score/12, 100) + '%';
+    updateLevelInfo();
 }
 
 function updateLevelInfo() {
     document.getElementById('current-level').innerText = currentLevel;
     const level = levelData[currentLevel];
     document.getElementById('level-title').innerText = level.title;
-    const completed = npcs.filter(n => n.isComplete).length;
-    document.getElementById('level-progress').innerText = `${completed} / ${npcs.length} tasks completed`;
+    const scorePercentage = Math.min(Math.round((score / 1200) * 100), 100);
+    document.getElementById('level-progress').innerText = `Eco-Score Progress: ${scorePercentage}%`;
 }
 
 function draw() {
@@ -459,21 +535,107 @@ function draw() {
 
     // Completed Tasks (Decor)
     completedDecor.forEach(d => {
-        if(d.type === 'tree') drawTree(d.x, d.y, 70, '#14532d');
-        if(d.type === 'food') {
-            ctx.font = '30px Arial';
-            ctx.fillText('🧺', d.x-15, d.y+10);
-        }
+        const icons = {
+            // Level 1: Construction
+            tree: '🌳', solar: '☀️', greenroof: '🏢', rainwater: '💧', insulation: '🏠', 
+            windows: '🪟', ecobuild: '🔨', passive: '🌡️', biomaterials: '🌾',
+            // Level 2: Conflict
+            rubble: '🧱', shelter: '⛺', water: '💧', memorial: '🕯️', hospital: '🏥', 
+            blankets: '🛏️', sanitation: '🚿', kitchen: '🍳', school: '🎓',
+            // Level 3: Overpopulation
+            garden: '🌱', transit: '🚌', housing: '🏘️', farm: '🌽', aquifer: '💧', 
+            waste: '♻️', clinic: '⚕️', market: '🛒',
+            // Level 4: Health
+            health: '⚕️', fitness: '🏃', medicine: '🌿', vaccine: '💉', 
+            nutrition: '🥗', counseling: '💬', maternity: '👶', dental: '😁',
+            // Level 5: Energy
+            wind: '💨', lighting: '💡', heating: '🔥', efficiency: '⚡', 
+            smartmeter: '📊', transport: '🚌', battery: '🔋',
+            // Level 6: Pollution
+            airpurify: '🌳', lightpollution: '🌙', recycle: '♻️', soil: '🌍', 
+            noise: '🔇', wetland: '🦆', beehive: '🐝', compost: '🪴'
+        };
+        
+        const icon = icons[d.type] || '✔️';
+        // Draw larger emoji with background for better visibility
+        ctx.font = 'bold 48px Arial';
+        // Background circle
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, 32, 0, Math.PI*2);
+        ctx.fill();
+        ctx.strokeStyle = '#059669';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        // Emoji
+        ctx.fillText(icon, d.x-24, d.y+12);
     });
 
     // NPCs
     npcs.forEach(n => {
         if(n.isComplete) return;
-        ctx.fillStyle = '#7c3aed';
-        ctx.beginPath(); ctx.arc(n.x, n.y, 20, 0, Math.PI*2); ctx.fill();
+        
+        const nx = n.x;
+        const ny = n.y;
+        
+        // Use consistent colors for NPCs (different from player)
+        const npcColors = ['#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4'];
+        const colorIndex = n.id.charCodeAt(n.id.length - 1) % npcColors.length;
+        const npcColor = npcColors[colorIndex];
+        
+        // Body (torso)
+        ctx.fillStyle = npcColor;
+        ctx.fillRect(nx-10, ny-2, 20, 18);
+        
+        // Arms
+        ctx.fillStyle = '#f5a962'; // Skin tone
+        ctx.fillRect(nx-14, ny+1, 4, 14);
+        ctx.fillRect(nx+10, ny+1, 4, 14);
+        
+        // Hands
+        ctx.beginPath();
+        ctx.arc(nx-12, ny+15, 3, 0, Math.PI*2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(nx+12, ny+15, 3, 0, Math.PI*2);
+        ctx.fill();
+        
+        // Legs
+        ctx.fillStyle = '#1f2937';
+        ctx.fillRect(nx-6, ny+16, 4, 12);
+        ctx.fillRect(nx+2, ny+16, 4, 12);
+        
+        // Shoes
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(nx-6, ny+28, 4, 3);
+        ctx.fillRect(nx+2, ny+28, 4, 3);
+        
+        // Head
+        ctx.fillStyle = '#f5a962';
+        ctx.beginPath();
+        ctx.arc(nx, ny-10, 8, 0, Math.PI*2);
+        ctx.fill();
+        
+        // Hair
+        ctx.fillStyle = '#6b4423';
+        ctx.beginPath();
+        ctx.arc(nx, ny-10, 8, Math.PI, 0, false);
+        ctx.lineTo(nx+8, ny-10);
+        ctx.fill();
+        
+        // Eyes
+        ctx.fillStyle = '#000000';
+        ctx.beginPath();
+        ctx.arc(nx-3, ny-11, 1.5, 0, Math.PI*2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(nx+3, ny-11, 1.5, 0, Math.PI*2);
+        ctx.fill();
+        
+        // Quest indicator - exclamation mark above head
         ctx.fillStyle = '#facc15';
-        ctx.font = 'bold 24px Arial';
-        ctx.fillText('!', n.x - 5, n.y - 30);
+        ctx.font = 'bold 20px Arial';
+        ctx.fillText('!', nx-4, ny-24);
     });
 
     // Quest Marker
@@ -497,18 +659,86 @@ function draw() {
         ctx.restore();
     }
 
-    // Player
-    ctx.fillStyle = '#1d4ed8';
-    ctx.beginPath();
-    ctx.roundRect(player.x - 18, player.y - 18, 36, 36, 8);
-    ctx.fill();
-    // Cape
+    // Player - Detailed Human Character
+    const px = player.x;
+    const py = player.y;
+    
+    // Cape (behind player)
+    ctx.save();
+    ctx.globalAlpha = 0.9;
     ctx.fillStyle = '#dc2626';
     ctx.beginPath();
-    ctx.moveTo(player.x-15, player.y);
-    ctx.lineTo(player.x-40 - Math.sin(Date.now()/100)*10, player.y+15);
-    ctx.lineTo(player.x-10, player.y+10);
+    const capeWave = Math.sin(Date.now()/100)*8;
+    ctx.moveTo(px-12, py-5);
+    ctx.lineTo(px-35 - capeWave, py+8);
+    ctx.lineTo(px-38 - capeWave, py+20);
+    ctx.quadraticCurveTo(px-20 - capeWave/2, py+18, px-8, py+12);
     ctx.fill();
+    ctx.restore();
+    
+    // Reset globalAlpha for body
+    ctx.globalAlpha = 1;
+    
+    // Body (torso)
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(px-12, py-5, 24, 22);
+    
+    // Arms
+    ctx.fillStyle = '#f5a962'; // Skin tone
+    // Left arm
+    ctx.fillRect(px-16, py-2, 5, 18);
+    // Right arm
+    ctx.fillRect(px+11, py-2, 5, 18);
+    
+    // Hands
+    ctx.fillStyle = '#f5a962';
+    ctx.beginPath();
+    ctx.arc(px-13.5, py+16, 4, 0, Math.PI*2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(px+13.5, py+16, 4, 0, Math.PI*2);
+    ctx.fill();
+    
+    // Legs
+    ctx.fillStyle = '#1f2937'; // Dark pants
+    // Left leg
+    ctx.fillRect(px-8, py+17, 6, 16);
+    // Right leg
+    ctx.fillRect(px+2, py+17, 6, 16);
+    
+    // Shoes
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(px-8, py+33, 6, 4);
+    ctx.fillRect(px+2, py+33, 6, 4);
+    
+    // Head
+    ctx.fillStyle = '#f5a962'; // Skin tone
+    ctx.beginPath();
+    ctx.arc(px, py-14, 10, 0, Math.PI*2);
+    ctx.fill();
+    
+    // Hair
+    ctx.fillStyle = '#8b6f47'; // Brown hair
+    ctx.beginPath();
+    ctx.arc(px, py-14, 10, Math.PI, 0, false);
+    ctx.lineTo(px+10, py-14);
+    ctx.fill();
+    
+    // Eyes
+    ctx.fillStyle = '#000000';
+    ctx.beginPath();
+    ctx.arc(px-4, py-15, 2, 0, Math.PI*2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(px+4, py-15, 2, 0, Math.PI*2);
+    ctx.fill();
+    
+    // Smile
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(px, py-11, 3, 0, Math.PI, false);
+    ctx.stroke();
 
     ctx.restore();
 }
