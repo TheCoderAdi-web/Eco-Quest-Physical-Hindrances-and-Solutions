@@ -68,6 +68,31 @@
         </div>
     </div>
 
+    <div id="level-info" class="glass p-4 absolute top-20 right-4 max-w-xs">
+        <div class="text-xs font-bold text-purple-800 mb-2">LEVEL <span id="current-level">1</span> / 6</div>
+        <div id="level-title" class="text-lg font-bold text-gray-800 mb-2"></div>
+        <div id="level-progress" class="text-xs text-gray-600"></div>
+    </div>
+
+    <div id="completion-screen" class="fixed inset-0 bg-black bg-opacity-50 hidden z-300 flex items-center justify-center pointer-events-auto">
+        <div class="glass p-8 max-w-md text-center">
+            <div class="text-6xl mb-4">🌍✨</div>
+            <h1 class="text-3xl font-bold text-green-700 mb-4">ALL LEVELS COMPLETE!</h1>
+            <p class="text-lg text-gray-800 mb-6">You've taken incredible steps to protect our planet! Here are real actions you can take:</p>
+            <div class="text-left space-y-3 mb-6 text-sm text-gray-700 bg-green-50 p-4 rounded-lg">
+                <div><strong>🏗️ Sustainable Construction:</strong> Support eco-friendly building practices in your community</div>
+                <div><strong>☮️ Promote Peace:</strong> Advocate for conflict resolution and displaced community support</div>
+                <div><strong>👥 Address Overpopulation:</strong> Support family planning and sustainable urban development</div>
+                <div><strong>❤️ Cancer Prevention:</strong> Promote healthy lifestyles and accessible healthcare</div>
+                <div><strong>⚡ Save Energy:</strong> Use renewable energy, improve efficiency, and reduce consumption</div>
+                <div><strong>🌬️ Reduce Pollution:</strong> Support clean air/water standards and minimize waste</div>
+            </div>
+            <button id="restart-btn" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg transition-colors">
+                Play Again
+            </button>
+        </div>
+    </div>
+
     <canvas id="gameCanvas"></canvas>
 </div>
 
@@ -78,6 +103,8 @@ const WORLD_SIZE = 3000;
 let score = 0;
 let activeQuest = null;
 let workProgress = 0;
+let currentLevel = 1;
+let completedLevels = [];
 
 const player = {
     x: 1500, y: 1500,
@@ -91,11 +118,58 @@ const npcs = [];
 const completedDecor = [];
 const keys = {};
 
+const levelData = {
+    1: {
+        title: "🏗️ Sustainable Construction",
+        description: "Build a green future with sustainable materials and solar power!",
+        tasks: ["Install solar panels on homes", "Plant trees for natural cooling", "Install rainwater harvesting systems"]
+    },
+    2: {
+        title: "☮️ Rebuilding After Conflict",
+        description: "Help communities rebuild and promote peaceful coexistence.",
+        tasks: ["Clear debris from destroyed areas", "Rebuild community centers", "Help distribute humanitarian aid"]
+    },
+    3: {
+        title: "👥 Managing Overpopulation",
+        description: "Create sustainable communities with resources for all.",
+        tasks: ["Build community gardens", "Expand public transportation routes", "Create affordable housing"]
+    },
+    4: {
+        title: "❤️ Cancer Prevention & Health",
+        description: "Support health initiatives and disease prevention programs.",
+        tasks: ["Establish health centers", "Create fitness parks", "Plant medicinal herb gardens"]
+    },
+    5: {
+        title: "⚡ Reducing Energy Usage",
+        description: "Transition to clean energy and improve efficiency.",
+        tasks: ["Install wind turbines", "Upgrade to LED lighting", "Improve building insulation"]
+    },
+    6: {
+        title: "🌬️ Reducing Pollution",
+        description: "Combat air, water, soil, and light pollution.",
+        tasks: ["Clean water treatment plants", "Plant air-purifying trees", "Reduce light pollution sources"]
+    }
+};
+
 window.onkeydown = (e) => keys[e.code] = true;
 window.onkeyup = (e) => keys[e.code] = false;
 
 function init() {
     resize();
+    initLevel(currentLevel);
+    updateLevelInfo();
+    requestAnimationFrame(gameLoop);
+}
+
+function initLevel(level) {
+    houses.length = 0;
+    trees.length = 0;
+    npcs.length = 0;
+    completedDecor.length = 0;
+    activeQuest = null;
+    workProgress = 0;
+    player.x = 1500;
+    player.y = 1500;
     
     // Grid-ish house placement to ensure paths
     for(let i=0; i<15; i++) {
@@ -113,19 +187,33 @@ function init() {
         trees.push({ x: Math.random()*WORLD_SIZE, y: Math.random()*WORLD_SIZE, size: 25 + Math.random()*25 });
     }
 
-    const types = ['tree', 'solar', 'food'];
+    // Get quest types for current level
+    const questTypesByLevel = {
+        1: ['solar', 'tree', 'tree'],
+        2: ['clear', 'rebuild', 'deliver'],
+        3: ['garden', 'transport', 'housing'],
+        4: ['health', 'fitness', 'medicine'],
+        5: ['wind', 'lighting', 'insulation'],
+        6: ['water', 'airpurify', 'lightpollution']
+    };
+
+    const questTypes = questTypesByLevel[level] || ['tree', 'solar', 'food'];
+    const names = ['Sam', 'Riley', 'Quinn', 'Skyler', 'Casey', 'Charlie', 'Morgan', 'Alex', 'Jordan'];
+    
     for(let i=0; i<9; i++) {
         npcs.push({
             id: 'npc_' + i,
             x: Math.random()*(WORLD_SIZE-400)+200,
             y: Math.random()*(WORLD_SIZE-400)+200,
-            type: types[i % types.length],
+            type: questTypes[i % questTypes.length],
+            level: level,
             isComplete: false,
-            name: ['Sam', 'Riley', 'Quinn', 'Skyler', 'Casey', 'Charlie'][i % 6]
+            name: names[i % names.length]
         });
     }
-
-    requestAnimationFrame(gameLoop);
+    
+    document.getElementById('quest-card').style.display = 'none';
+    document.getElementById('work-progress').style.display = 'none';
 }
 
 function resize() {
@@ -197,13 +285,41 @@ function triggerDialog(npc) {
     const t = document.getElementById('dialog-text');
     document.getElementById('npc-name').innerText = npc.name.toUpperCase();
     
-    const lines = {
-        tree: "The meadow is looking a bit empty. Could you plant a sapling at the marked spot?",
-        solar: "I'm trying to help my neighbor go green! Can you install solar panels on that house nearby?",
-        food: "The community kitchen is low on supplies. Please deliver this basket to the town square!"
+    const dialogByLevel = {
+        1: {
+            solar: "I'm trying to help my neighbor go green! Can you install solar panels on that house?",
+            tree: "The meadow is looking bare. Could you plant a sapling?",
+            'food': "We need fresh vegetables for community kitchens!"
+        },
+        2: {
+            clear: "There's debris from the conflict. Can you help clear this area?",
+            rebuild: "Help us rebuild our community center for everyone!",
+            deliver: "Please deliver these supplies to those in need."
+        },
+        3: {
+            garden: "We need community gardens to feed everyone here.",
+            transport: "Help us establish public transportation routes.",
+            housing: "Build affordable housing for displaced families!"
+        },
+        4: {
+            health: "We're establishing health centers. Can you help set one up?",
+            fitness: "Let's create a fitness park for the community!",
+            medicine: "Help us plant medicinal herbs for healing."
+        },
+        5: {
+            wind: "Install a wind turbine to generate clean electricity!",
+            lighting: "Replace street lights with efficient LED systems.",
+            insulation: "Help upgrade building insulation to save energy."
+        },
+        6: {
+            water: "Build water treatment facilities to purify our water.",
+            airpurify: "Plant trees that purify our air naturally!",
+            lightpollution: "Help us reduce light pollution in the night sky."
+        }
     };
 
-    t.innerText = lines[npc.type];
+    const levelDiagrams = dialogByLevel[npc.level] || dialogByLevel[1];
+    t.innerText = levelDiagrams[npc.type] || "Please help us!";
     d.style.display = 'block';
     document.getElementById('accept-btn').onclick = () => {
         d.style.display = 'none';
@@ -215,7 +331,7 @@ function startQuest(npc) {
     workProgress = 0;
     let tx, ty, hId = null;
 
-    if(npc.type === 'solar') {
+    if(npc.type === 'solar' || npc.type === 'wind' || npc.type === 'lighting' || npc.type === 'insulation') {
         const targets = houses.filter(h => !h.hasSolar);
         const target = targets[Math.floor(Math.random()*targets.length)] || houses[0];
         tx = target.x + target.w/2;
@@ -226,9 +342,10 @@ function startQuest(npc) {
         ty = Math.random()*(WORLD_SIZE-600)+300;
     }
 
-    activeQuest = { type: npc.type, tx, ty, npcId: npc.id, houseId: hId };
+    activeQuest = { type: npc.type, tx, ty, npcId: npc.id, houseId: hId, level: npc.level };
     document.getElementById('quest-card').style.display = 'block';
-    document.getElementById('quest-label').innerText = npc.type.toUpperCase() + " MISSION";
+    const questLabel = npc.type.charAt(0).toUpperCase() + npc.type.slice(1).toUpperCase();
+    document.getElementById('quest-label').innerText = questLabel + " MISSION";
 }
 
 function completeQuest() {
@@ -236,12 +353,11 @@ function completeQuest() {
     if (npc) npc.isComplete = true;
     score += 150;
     
-    if(activeQuest.type === 'solar') {
+    if(activeQuest.type === 'solar' || activeQuest.type === 'wind' || activeQuest.type === 'lighting' || activeQuest.type === 'insulation') {
         const h = houses.find(house => house.id === activeQuest.houseId);
         if(h) {
             h.hasSolar = true;
             // EJECT PLAYER FROM HOUSE TO PREVENT STUCK STATE
-            // Find nearest edge to push player out
             const distToLeft = Math.abs(player.x - h.x);
             const distToRight = Math.abs(player.x - (h.x + h.w));
             const distToTop = Math.abs(player.y - h.y);
@@ -263,11 +379,37 @@ function completeQuest() {
     document.getElementById('work-progress').style.display = 'none';
     document.getElementById('quest-card').style.display = 'none';
     updateHUD();
+    
+    // Check if level is complete
+    const levelComplete = npcs.every(n => n.isComplete);
+    if(levelComplete) {
+        completedLevels.push(currentLevel);
+        if(currentLevel < 6) {
+            setTimeout(() => {
+                currentLevel++;
+                initLevel(currentLevel);
+                updateLevelInfo();
+            }, 1000);
+        } else {
+            // All levels complete!
+            setTimeout(() => {
+                document.getElementById('completion-screen').style.display = 'flex';
+            }, 1000);
+        }
+    }
 }
 
 function updateHUD() {
     document.getElementById('score-text').innerText = score;
     document.getElementById('score-bar').style.width = Math.min(score/12, 100) + '%';
+}
+
+function updateLevelInfo() {
+    document.getElementById('current-level').innerText = currentLevel;
+    const level = levelData[currentLevel];
+    document.getElementById('level-title').innerText = level.title;
+    const completed = npcs.filter(n => n.isComplete).length;
+    document.getElementById('level-progress').innerText = `${completed} / ${npcs.length} tasks completed`;
 }
 
 function draw() {
@@ -384,6 +526,17 @@ function drawTree(x, y, s, color) {
 
 window.onresize = resize;
 window.onload = init;
+
+// Restart button
+document.getElementById('restart-btn').addEventListener('click', () => {
+    score = 0;
+    currentLevel = 1;
+    completedLevels = [];
+    document.getElementById('completion-screen').style.display = 'none';
+    initLevel(currentLevel);
+    updateLevelInfo();
+    updateHUD();
+});
 </script>
 </body>
 </html>
